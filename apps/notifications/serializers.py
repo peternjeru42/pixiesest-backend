@@ -27,7 +27,6 @@ class UnreadNotificationSerializer(serializers.ModelSerializer):
             "recipient_email",
             "email_type",
             "status",
-            "error_message",
             "sent_at",
             "created_at",
             "collection",

@@ -263,6 +263,39 @@ class BrandedEmailTests(TestCase):
         self.assertEqual(EmailLog.objects.filter(email_type="collection_updated").count(), 1)
         delay.assert_called_once()
 
+    def test_unread_notifications_exclude_email_delivery_failures(self):
+        sent = EmailLog.objects.create(
+            owner=self.owner,
+            recipient_email="client@example.com",
+            email_type="collection_invite",
+            status="sent",
+            sent_at=timezone.now(),
+        )
+        failed = EmailLog.objects.create(
+            owner=self.owner,
+            recipient_email="client@example.com",
+            email_type="collection_invite",
+            status="failed",
+            error_message="timed out",
+        )
+        client = APIClient()
+        client.force_authenticate(self.owner)
+
+        response = client.get(reverse("notifications-unread"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [str(sent.id)])
+        self.assertNotIn("error_message", response.data[0])
+
+        mark_response = client.post(reverse("notifications-mark-read"), {}, format="json")
+
+        self.assertEqual(mark_response.status_code, 200)
+        self.assertEqual(mark_response.data["updated"], 1)
+        sent.refresh_from_db()
+        failed.refresh_from_db()
+        self.assertIsNotNone(sent.read_at)
+        self.assertIsNone(failed.read_at)
+
     def test_upload_summary_groups_terminal_sessions_and_is_idempotent(self):
         expires_at = timezone.now() + timedelta(hours=1)
         completed = MediaUploadSession.objects.create(

@@ -104,7 +104,7 @@ class UnreadNotificationListView(generics.ListAPIView):
     def get_queryset(self):
         return (
             EmailLog.objects
-            .filter(owner=self.request.user, status__in=["sent", "failed"], read_at__isnull=True)
+            .filter(owner=self.request.user, status="sent", read_at__isnull=True)
             .select_related("collection")
             .order_by("-sent_at", "-created_at")[:20]
         )
@@ -114,7 +114,7 @@ class MarkNotificationsReadView(views.APIView):
     def post(self, request):
         serializer = MarkNotificationsReadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        queryset = EmailLog.objects.filter(owner=request.user, status__in=["sent", "failed"], read_at__isnull=True)
+        queryset = EmailLog.objects.filter(owner=request.user, status="sent", read_at__isnull=True)
         ids = serializer.validated_data.get("ids")
         if ids:
             queryset = queryset.filter(id__in=ids)
