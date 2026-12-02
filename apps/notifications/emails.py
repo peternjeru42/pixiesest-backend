@@ -110,7 +110,22 @@ def render_branded_email(*, preheader, eyebrow, heading, paragraphs, cta_label="
 </html>'''
 
 
-def send_branded_email(*, recipient, subject, preheader, eyebrow, heading, paragraphs, cta_label="", cta_url="", details=None, metrics=None, note="", reply_to=None):
+def send_branded_email(
+    *,
+    recipient,
+    subject,
+    preheader,
+    eyebrow,
+    heading,
+    paragraphs,
+    cta_label="",
+    cta_url="",
+    details=None,
+    metrics=None,
+    note="",
+    reply_to=None,
+    idempotency_key="",
+):
     details = details or []
     metrics = metrics or []
     text_lines = [heading, "", *[str(paragraph) for paragraph in paragraphs if paragraph]]
@@ -144,4 +159,5 @@ def send_branded_email(*, recipient, subject, preheader, eyebrow, heading, parag
         ),
         "text/html",
     )
+    message.resend_idempotency_key = idempotency_key
     return message.send(fail_silently=False)

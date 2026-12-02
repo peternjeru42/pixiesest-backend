@@ -259,11 +259,14 @@ PAYSTACK_API_BASE_URL = env("PAYSTACK_API_BASE_URL", "https://api.paystack.co").
 PAYSTACK_TIMEOUT_SECONDS = int(env("PAYSTACK_TIMEOUT_SECONDS", "20"))
 BILLING_GRACE_PERIOD_DAYS = int(env("BILLING_GRACE_PERIOD_DAYS", "7"))
 
-EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_BACKEND = env("EMAIL_BACKEND", "apps.notifications.backends.EmailBackend")
+RESEND_API_KEY = env("RESEND_API_KEY", "")
+RESEND_API_URL = env("RESEND_API_URL", "https://api.resend.com/emails")
+RESEND_API_TIMEOUT_SECONDS = int(env("RESEND_API_TIMEOUT_SECONDS", "20"))
 EMAIL_HOST = env("EMAIL_HOST", "smtp.resend.com")
 EMAIL_PORT = int(env("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "resend")
-EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD") or env("RESEND_API_KEY", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD") or RESEND_API_KEY
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = int(env("EMAIL_TIMEOUT", "20"))
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Droptop <noreply@droptop.app>")

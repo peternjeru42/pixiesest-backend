@@ -37,7 +37,11 @@ def _get_or_create_log(*, dedupe_key, **kwargs):
 
 def _send(log, **email):
     try:
-        send_branded_email(recipient=log.recipient_email, **email)
+        send_branded_email(
+            recipient=log.recipient_email,
+            idempotency_key=log.dedupe_key,
+            **email,
+        )
         log.status = "sent"
         log.sent_at = timezone.now()
         log.error_message = ""

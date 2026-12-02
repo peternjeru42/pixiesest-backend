@@ -67,20 +67,16 @@ Owner/admin endpoints require JWT bearer auth. Public gallery endpoints use sign
 
 ## Email With Resend
 
-The backend uses Django's normal email settings, so Resend is configured as the SMTP provider. Create a Resend API key, verify the sending domain, then set:
+The backend uses Resend's HTTPS API through a Django email backend. This works on Railway plans where outbound SMTP is disabled. Create a Resend API key, verify the sending domain, then set these variables on both the web and worker services:
 
 ```bash
 FRONTEND_URL=https://your-frontend-domain.com
-EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-EMAIL_HOST=smtp.resend.com
-EMAIL_PORT=587
-EMAIL_HOST_USER=resend
+EMAIL_BACKEND=apps.notifications.backends.EmailBackend
 RESEND_API_KEY=re_xxxxxxxxx
-EMAIL_USE_TLS=True
 DEFAULT_FROM_EMAIL="Droptop <no-reply@yourdomain.com>"
 ```
 
-`EMAIL_HOST_PASSWORD` is also supported, but `RESEND_API_KEY` is preferred for clarity. Local development defaults to Django's console email backend unless `EMAIL_BACKEND` is explicitly set.
+`RESEND_API_URL` and `RESEND_API_TIMEOUT_SECONDS` are optional. Local development defaults to Django's console email backend unless `EMAIL_BACKEND` is explicitly set. SMTP settings remain available when `EMAIL_BACKEND` is explicitly changed to Django's SMTP backend.
 
 ## Payments With Paystack
 

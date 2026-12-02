@@ -1,9 +1,9 @@
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -16,7 +16,8 @@ from apps.media_processing.tasks import _finish_asset_if_processing_complete
 from apps.quotas.models import StorageQuota
 from apps.quotas.services import decrease_storage_usage, increase_storage_usage
 
-from .emails import render_branded_email
+from .backends import ResendAPIError
+from .emails import render_branded_email, send_branded_email
 from .models import EmailLog
 from .tasks import (
     send_collection_invite_email,
@@ -25,6 +26,59 @@ from .tasks import (
     send_upload_summary_email,
     send_welcome_email,
 )
+
+
+@override_settings(
+    EMAIL_BACKEND="apps.notifications.backends.EmailBackend",
+    RESEND_API_KEY="re_test_key",
+    RESEND_API_URL="https://api.resend.test/emails",
+    RESEND_API_TIMEOUT_SECONDS=7,
+    DEFAULT_FROM_EMAIL="Droptop <noreply@droptop.app>",
+)
+class ResendEmailBackendTests(SimpleTestCase):
+    @patch("apps.notifications.backends.requests.post")
+    def test_sends_branded_email_over_https(self, post):
+        post.return_value = Mock(status_code=200)
+
+        sent = send_branded_email(
+            recipient="client@example.com",
+            subject="Your gallery is ready",
+            preheader="Preview",
+            eyebrow="Gallery",
+            heading="Gallery ready",
+            paragraphs=["Your photos are ready."],
+            reply_to="owner@example.com",
+            idempotency_key="gallery/123",
+        )
+
+        self.assertEqual(sent, 1)
+        post.assert_called_once()
+        _, kwargs = post.call_args
+        self.assertEqual(post.call_args.args[0], "https://api.resend.test/emails")
+        self.assertEqual(kwargs["timeout"], 7)
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer re_test_key")
+        self.assertEqual(kwargs["headers"]["Idempotency-Key"], "gallery/123")
+        self.assertEqual(kwargs["json"]["to"], ["client@example.com"])
+        self.assertEqual(kwargs["json"]["reply_to"], ["owner@example.com"])
+        self.assertIn("Gallery ready", kwargs["json"]["html"])
+
+    @patch("apps.notifications.backends.requests.post")
+    def test_surfaces_resend_api_error_for_celery_retry(self, post):
+        post.return_value = Mock(
+            status_code=422,
+            text='{"message":"The from address is invalid"}',
+            json=Mock(return_value={"message": "The from address is invalid"}),
+        )
+
+        with self.assertRaisesRegex(ResendAPIError, "from address is invalid"):
+            send_branded_email(
+                recipient="client@example.com",
+                subject="Test",
+                preheader="Preview",
+                eyebrow="Gallery",
+                heading="Test",
+                paragraphs=["Body"],
+            )
 
 
 @override_settings(
@@ -86,6 +140,10 @@ class BrandedEmailTests(TestCase):
         self.assertIn("free 5 GB", mail.outbox[0].subject)
         self.assertIn("Storage included: 5 GB", mail.outbox[0].body)
         self.assertIn("Create your first gallery", mail.outbox[0].body)
+        self.assertEqual(
+            mail.outbox[0].resend_idempotency_key,
+            f"welcome-free-plan:{self.owner.id}",
+        )
         self.assertEqual(EmailLog.objects.filter(email_type="welcome_free_plan").count(), 1)
 
     def test_first_collection_email_only_sends_for_the_first_collection(self):
