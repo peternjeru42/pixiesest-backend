@@ -111,7 +111,7 @@ Enable these payment channels in the Paystack Dashboard before the live test:
 - **M-Pesa** for the Kenyan integration.
 - **International payments** for USD card and wallet checkout.
 
-The backend restricts each initialized transaction to its expected provider channels and checks the successful transaction's reference, amount, currency, region and actual channel before applying storage benefits. International USD Checkout allows card and Apple Pay; Google Pay is surfaced by Paystack inside the card flow. Kenyan KES Checkout allows only M-Pesa.
+The backend restricts each initialized transaction to its expected provider channels and checks the successful transaction's reference, amount, currency, region and actual channel before applying storage benefits. International USD Checkout allows card and Apple Pay; Google Pay is surfaced by Paystack inside the card flow. Kenyan KES Checkout allows card, Apple Pay and M-Pesa, with Google Pay surfaced inside the card flow on eligible devices. M-Pesa is KES-only.
 
 Regional prices are fixed plan records, not currency conversions. Requests from Kenya use KES plans with M-Pesa. Because Paystack mobile-money authorizations are not reusable, Kenyan renewals are verified monthly M-Pesa payments; USD card and wallet subscriptions continue to renew through Paystack-managed plans. Set `REGIONAL_PRICING_PROXY_SECRET` to the same strong value on the frontend and backend so the Vercel-detected country can be forwarded to Railway without trusting a browser-provided country value. Existing subscriptions remain pinned to their stored billing region, amount, currency, plan identifier and quota.
 

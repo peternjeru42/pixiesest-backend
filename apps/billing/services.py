@@ -143,8 +143,6 @@ def fulfill_verified_payment(payment, data):
     if str(data.get("currency", "")).upper() != payment.currency.upper():
         raise ValueError("The payment currency does not match the selected plan.")
     if data.get("channel") not in verified_channels_for_region(payment.billing_region):
-        if payment.billing_region == "kenya":
-            raise ValueError("Kenyan plan eligibility requires a verified M-Pesa payment.")
         raise ValueError("The verified payment channel is not allowed for this plan.")
     if data.get("reference") != payment.reference:
         raise ValueError("The payment reference does not match.")

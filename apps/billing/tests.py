@@ -45,7 +45,7 @@ class WebhookSignatureTests(SimpleTestCase):
         self.assertTrue(verify_webhook_signature(body, "", signature))
 
     @patch("apps.billing.paystack.PaystackClient._request")
-    def test_kes_checkout_enables_mobile_money_without_a_recurring_plan(self, request):
+    def test_kes_checkout_enables_cards_wallets_and_mobile_money_without_a_recurring_plan(self, request):
         request.return_value = {"authorization_url": "https://checkout.paystack.com/kes"}
         PaystackClient().initialize_transaction(
             email="owner@example.com",
@@ -55,10 +55,10 @@ class WebhookSignatureTests(SimpleTestCase):
             reference="dtp-kes",
             callback_url="https://droptop.app/billing/callback",
             metadata={},
-            channels=["mobile_money"],
+            channels=["card", "apple_pay", "mobile_money"],
         )
         payload = request.call_args.kwargs["payload"]
-        self.assertEqual(payload["channels"], ["mobile_money"])
+        self.assertEqual(payload["channels"], ["card", "apple_pay", "mobile_money"])
         self.assertNotIn("plan", payload)
 
     @patch("apps.billing.paystack.PaystackClient._request")
@@ -101,7 +101,7 @@ class BillingAPITests(APITestCase):
         self.assertTrue(all(plan["currency"] == "USD" for plan in response.data))
         self.assertEqual(
             [method["id"] for method in response.data[1]["payment_methods"]],
-            ["card", "apple_pay", "google_pay"],
+            ["card", "apple_pay", "google_pay", "mpesa"],
         )
 
     def test_kenyan_plan_catalog_uses_fixed_kes_prices_and_quotas(self):
@@ -113,7 +113,10 @@ class BillingAPITests(APITestCase):
         self.assertEqual([plan["amount_minor"] for plan in response.data], [0, 62700, 109900, 249900])
         self.assertEqual([plan["storage_gb"] for plan in response.data], [5, 20, 100, 500])
         self.assertTrue(all(plan["currency"] == "KES" for plan in response.data))
-        self.assertEqual(response.data[1]["payment_methods"][0]["id"], "mpesa")
+        self.assertEqual(
+            [method["id"] for method in response.data[1]["payment_methods"]],
+            ["card", "apple_pay", "google_pay", "mpesa"],
+        )
         self.assertEqual(response["Cache-Control"], "private, no-store, max-age=0")
 
     def test_unknown_country_defaults_to_international_catalog(self):
@@ -169,7 +172,7 @@ class BillingAPITests(APITestCase):
         self.assertEqual(payment.country_code, "KE")
         self.assertEqual(payment.storage_limit_bytes, 20 * 1024**3)
         self.assertIsNone(initialize.call_args.kwargs["plan_code"])
-        self.assertEqual(initialize.call_args.kwargs["channels"], ["mobile_money"])
+        self.assertEqual(initialize.call_args.kwargs["channels"], ["card", "apple_pay", "mobile_money"])
         create_plan.assert_not_called()
 
     @patch("apps.billing.services.PaystackClient.verify_transaction")
@@ -277,7 +280,7 @@ class BillingAPITests(APITestCase):
         self.assertEqual(response.data["transaction"]["channel"], "apple_pay")
 
     @patch("apps.billing.services.PaystackClient.verify_transaction")
-    def test_verified_channel_must_match_the_regional_checkout(self, verify):
+    def test_verified_card_payment_activates_kenyan_plan(self, verify):
         payment = PaymentTransaction.objects.create(
             user=self.user,
             plan=self.ke_basic,
@@ -302,8 +305,10 @@ class BillingAPITests(APITestCase):
 
         response = self.client.post(reverse("billing-verify"), {"reference": payment.reference}, format="json")
 
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("M-Pesa", response.data["detail"])
+        self.assertEqual(response.status_code, 200)
+        payment.refresh_from_db()
+        self.assertEqual(payment.channel, "card")
+        self.assertEqual(response.data["subscription"]["currency"], "KES")
 
     def test_existing_subscription_keeps_its_region_when_country_changes(self):
         Subscription.objects.create(

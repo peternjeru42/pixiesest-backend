@@ -1,30 +1,29 @@
 """Server-owned Paystack channel configuration for each billing region."""
 
+CARD = {
+    "id": "card",
+    "name": "Card",
+    "description": "Pay with Visa, Mastercard or another card supported by Paystack.",
+}
+APPLE_PAY = {
+    "id": "apple_pay",
+    "name": "Apple Pay",
+    "description": "Available on eligible Apple devices and browsers.",
+}
+GOOGLE_PAY = {
+    "id": "google_pay",
+    "name": "Google Pay",
+    "description": "Available through Paystack's card checkout on eligible devices.",
+}
+MPESA = {
+    "id": "mpesa",
+    "name": "M-Pesa",
+    "description": "Available for KES checkout through a secure M-Pesa prompt.",
+}
+
 PAYMENT_METHODS_BY_REGION = {
-    "international": (
-        {
-            "id": "card",
-            "name": "Card",
-            "description": "Visa, Mastercard and other cards supported by Paystack.",
-        },
-        {
-            "id": "apple_pay",
-            "name": "Apple Pay",
-            "description": "Shown by Paystack on eligible Apple devices and browsers.",
-        },
-        {
-            "id": "google_pay",
-            "name": "Google Pay",
-            "description": "Shown inside Paystack's card checkout on eligible devices.",
-        },
-    ),
-    "kenya": (
-        {
-            "id": "mpesa",
-            "name": "M-Pesa",
-            "description": "Approve the secure Paystack STK prompt on your phone.",
-        },
-    ),
+    "international": (CARD, APPLE_PAY, GOOGLE_PAY, MPESA),
+    "kenya": (CARD, APPLE_PAY, GOOGLE_PAY, MPESA),
 }
 
 
@@ -36,11 +35,11 @@ def paystack_channels_for_region(region):
     # Google Pay runs on Paystack's card channel and is surfaced automatically
     # by hosted Checkout when it is enabled for the merchant and device.
     if region == "kenya":
-        return ["mobile_money"]
+        return ["card", "apple_pay", "mobile_money"]
     return ["card", "apple_pay"]
 
 
 def verified_channels_for_region(region):
     if region == "kenya":
-        return {"mobile_money"}
+        return {"card", "apple_pay", "mobile_money"}
     return {"card", "apple_pay"}
