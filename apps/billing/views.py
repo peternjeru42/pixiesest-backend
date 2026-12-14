@@ -19,6 +19,7 @@ from .serializers import (
     VerifyPaymentSerializer,
 )
 from .services import create_checkout, verify_and_fulfill
+from .regions import billing_region_for_user, country_code_from_request, detected_region
 from .tasks import disable_replaced_subscriptions, process_paystack_webhook
 
 logger = logging.getLogger(__name__)
@@ -37,8 +38,12 @@ class PlanListView(views.APIView):
     authentication_classes = []
 
     def get(self, request):
-        plans = BillingPlan.objects.filter(is_active=True)
-        return Response(BillingPlanSerializer(plans, many=True).data)
+        region = billing_region_for_user(request.user, detected_region(request))
+        plans = BillingPlan.objects.filter(is_active=True, billing_region=region)
+        response = Response(BillingPlanSerializer(plans, many=True).data)
+        response["Cache-Control"] = "private, no-store, max-age=0"
+        response["Vary"] = "CF-IPCountry, X-Vercel-IP-Country, Authorization"
+        return response
 
 
 class BillingSummaryView(views.APIView):
@@ -51,7 +56,12 @@ class BillingSummaryView(views.APIView):
             .first()
         )
         quota = StorageQuota.objects.get_or_create(user=request.user)[0]
-        current_plan = subscription.plan if subscription else BillingPlan.objects.get(slug=quota.plan_name if quota.plan_name else "free")
+        if subscription:
+            current_plan = subscription.plan
+        else:
+            current_plan = BillingPlan.objects.filter(slug=quota.plan_name if quota.plan_name else "free").first()
+            if current_plan is None:
+                current_plan = BillingPlan.objects.get(public_slug="free", billing_region=detected_region(request))
         transactions = PaymentTransaction.objects.filter(user=request.user).select_related("plan")[:20]
         return Response(
             {
@@ -71,8 +81,17 @@ class CheckoutView(views.APIView):
     def post(self, request):
         serializer = CheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        country_code = country_code_from_request(request)
+        region = billing_region_for_user(request.user, detected_region(request))
         try:
-            payment, checkout = create_checkout(request.user, serializer.validated_data["plan"])
+            plan = BillingPlan.objects.get(
+                public_slug=serializer.validated_data["plan"],
+                billing_region=region,
+                is_active=True,
+            )
+            payment, checkout = create_checkout(request.user, plan, country_code=country_code)
+        except BillingPlan.DoesNotExist:
+            return Response({"detail": "That plan is unavailable in your billing region."}, status=status.HTTP_400_BAD_REQUEST)
         except (PaystackConfigurationError, PaystackAPIError, ValueError) as exc:
             return _processor_error(exc)
         return Response(
@@ -124,6 +143,11 @@ def _current_subscription(user, include_cancelled=False):
 class CancelSubscriptionView(views.APIView):
     def post(self, request):
         subscription = _current_subscription(request.user)
+        if subscription.billing_region == "kenya" and not subscription.paystack_subscription_code:
+            subscription.status = Subscription.STATUS_NON_RENEWING
+            subscription.cancel_at_period_end = True
+            subscription.save(update_fields=["status", "cancel_at_period_end", "updated_at"])
+            return Response({"detail": "Your plan will end on its next renewal date.", "subscription": SubscriptionSerializer(subscription).data})
         if not subscription.paystack_subscription_code or not subscription.paystack_email_token:
             return Response(
                 {"detail": "Paystack is still finalizing this subscription. Try again in a moment."},
@@ -142,6 +166,12 @@ class CancelSubscriptionView(views.APIView):
 class ResumeSubscriptionView(views.APIView):
     def post(self, request):
         subscription = _current_subscription(request.user, include_cancelled=True)
+        if subscription.billing_region == "kenya" and not subscription.paystack_subscription_code:
+            subscription.status = Subscription.STATUS_ACTIVE
+            subscription.cancel_at_period_end = False
+            subscription.cancelled_at = None
+            subscription.save(update_fields=["status", "cancel_at_period_end", "cancelled_at", "updated_at"])
+            return Response({"detail": "Your plan is active until its next renewal date.", "subscription": SubscriptionSerializer(subscription).data})
         if not subscription.paystack_subscription_code or not subscription.paystack_email_token:
             return Response({"detail": "This subscription cannot be resumed yet."}, status=status.HTTP_409_CONFLICT)
         try:

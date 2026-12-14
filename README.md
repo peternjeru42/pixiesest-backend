@@ -85,6 +85,7 @@ Droptop creates the Basic, Plus, and Pro monthly plans in Paystack automatically
 ```bash
 PAYSTACK_SECRET_KEY=sk_test_xxxxx
 PAYSTACK_WEBHOOK_SECRET=whsec_xxxxx
+REGIONAL_PRICING_PROXY_SECRET=use-the-same-random-secret-as-the-frontend
 ```
 
 Use test values until checkout, renewal, cancellation, and failed-payment behavior have been accepted. Replace both with live-mode values for production. Configure the Paystack webhook destination as:
@@ -102,6 +103,8 @@ https://<your-frontend-domain>/billing/callback
 ```
 
 `FRONTEND_URL` must match that frontend origin. Initial payments are also verified directly with Paystack before access is granted; browser callback parameters are never trusted on their own.
+
+Regional prices are fixed plan records, not currency conversions. Requests from Kenya use KES plans with M-Pesa. Because Paystack mobile-money authorizations are not reusable, Kenyan renewals are verified monthly M-Pesa payments; USD card subscriptions continue to renew through Paystack-managed plans. Set `REGIONAL_PRICING_PROXY_SECRET` to the same strong value on the frontend and backend so the Vercel-detected country can be forwarded to Railway without trusting a browser-provided country value. Existing subscriptions remain pinned to their stored billing region, amount, currency, plan identifier and quota.
 
 ## Railway
 

@@ -55,7 +55,7 @@ def expire_billing_grace_periods():
         subscription.save(update_fields=["status", "updated_at"])
         has_other = Subscription.objects.filter(user=subscription.user, status=Subscription.STATUS_ACTIVE).exclude(pk=subscription.pk).exists()
         if not has_other:
-            downgrade_to_free(subscription.user)
+            downgrade_to_free(subscription.user, subscription.billing_region)
         expired += 1
 
     ended_subscriptions = Subscription.objects.filter(
@@ -64,6 +64,16 @@ def expire_billing_grace_periods():
         next_payment_at__lte=timezone.now(),
     ).select_related("user")
     for subscription in ended_subscriptions:
+        mark_subscription_cancelled(subscription)
+        expired += 1
+
+    due_kenyan_subscriptions = Subscription.objects.filter(
+        billing_region="kenya",
+        status=Subscription.STATUS_ACTIVE,
+        next_payment_at__lte=timezone.now(),
+        paystack_subscription_code__isnull=True,
+    ).select_related("user")
+    for subscription in due_kenyan_subscriptions:
         mark_subscription_cancelled(subscription)
         expired += 1
     return expired

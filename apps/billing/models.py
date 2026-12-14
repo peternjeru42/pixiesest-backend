@@ -6,6 +6,8 @@ from apps.core.models import BaseUUIDModel, TimeStampedModel
 
 class BillingPlan(BaseUUIDModel, TimeStampedModel):
     slug = models.SlugField(max_length=32, unique=True)
+    public_slug = models.SlugField(max_length=32, default="free", db_index=True)
+    billing_region = models.CharField(max_length=24, default="international", db_index=True)
     name = models.CharField(max_length=64)
     amount_minor = models.PositiveIntegerField(default=0)
     currency = models.CharField(max_length=3, default="USD")
@@ -19,6 +21,9 @@ class BillingPlan(BaseUUIDModel, TimeStampedModel):
 
     class Meta:
         ordering = ["display_order", "amount_minor"]
+        constraints = [
+            models.UniqueConstraint(fields=["billing_region", "public_slug"], name="unique_plan_per_billing_region"),
+        ]
 
     def __str__(self):
         return self.name
@@ -55,6 +60,11 @@ class Subscription(BaseUUIDModel, TimeStampedModel):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="subscriptions")
     plan = models.ForeignKey(BillingPlan, on_delete=models.PROTECT, related_name="subscriptions")
+    billing_region = models.CharField(max_length=24, default="international", db_index=True)
+    currency = models.CharField(max_length=3, default="USD")
+    amount_minor = models.PositiveIntegerField(default=0)
+    plan_identifier = models.SlugField(max_length=32, default="free")
+    storage_limit_bytes = models.PositiveBigIntegerField(default=5 * 1024**3)
     status = models.CharField(max_length=24, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
     provider_mode = models.CharField(max_length=8, default="test")
     paystack_subscription_code = models.CharField(max_length=64, null=True, blank=True, unique=True)
@@ -99,6 +109,10 @@ class PaymentTransaction(BaseUUIDModel, TimeStampedModel):
     provider_transaction_id = models.BigIntegerField(null=True, blank=True)
     expected_amount_minor = models.PositiveIntegerField()
     currency = models.CharField(max_length=3)
+    billing_region = models.CharField(max_length=24, default="international", db_index=True)
+    country_code = models.CharField(max_length=2, blank=True)
+    plan_identifier = models.SlugField(max_length=32, default="free")
+    storage_limit_bytes = models.PositiveBigIntegerField(default=5 * 1024**3)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_INITIALIZED, db_index=True)
     channel = models.CharField(max_length=32, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
