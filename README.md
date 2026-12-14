@@ -80,7 +80,7 @@ DEFAULT_FROM_EMAIL="Droptop <no-reply@yourdomain.com>"
 
 ## Payments With Paystack
 
-Droptop creates the Basic, Plus, and Pro monthly plans in Paystack automatically. Keep both Paystack values on the Railway backend and worker services; neither value belongs in the Next.js frontend:
+Droptop creates the Basic, Plus, and Pro monthly plans in Paystack automatically. Checkout is initialized by Django and redirects to Paystack's hosted Checkout, so no Paystack public key is needed in Next.js. Keep both Paystack values on the Railway backend and worker services; neither value belongs in the frontend:
 
 ```bash
 PAYSTACK_SECRET_KEY=sk_test_xxxxx
@@ -104,7 +104,16 @@ https://<your-frontend-domain>/billing/callback
 
 `FRONTEND_URL` must match that frontend origin. Initial payments are also verified directly with Paystack before access is granted; browser callback parameters are never trusted on their own.
 
-Regional prices are fixed plan records, not currency conversions. Requests from Kenya use KES plans with M-Pesa. Because Paystack mobile-money authorizations are not reusable, Kenyan renewals are verified monthly M-Pesa payments; USD card subscriptions continue to renew through Paystack-managed plans. Set `REGIONAL_PRICING_PROXY_SECRET` to the same strong value on the frontend and backend so the Vercel-detected country can be forwarded to Railway without trusting a browser-provided country value. Existing subscriptions remain pinned to their stored billing region, amount, currency, plan identifier and quota.
+Enable these payment channels in the Paystack Dashboard before the live test:
+
+- **Cards** and **Google Pay** under payment-channel preferences. Google Pay runs on Paystack's card channel and appears automatically on eligible devices.
+- **Apple Pay** under Developers > Apple Pay. Accept the platform terms. Because Droptop redirects to Paystack-hosted Checkout, Droptop does not render an Apple Pay button or require a Paystack public/domain key in the frontend.
+- **M-Pesa** for the Kenyan integration.
+- **International payments** for USD card and wallet checkout.
+
+The backend restricts each initialized transaction to its expected provider channels and checks the successful transaction's reference, amount, currency, region and actual channel before applying storage benefits. International USD Checkout allows card and Apple Pay; Google Pay is surfaced by Paystack inside the card flow. Kenyan KES Checkout allows only M-Pesa.
+
+Regional prices are fixed plan records, not currency conversions. Requests from Kenya use KES plans with M-Pesa. Because Paystack mobile-money authorizations are not reusable, Kenyan renewals are verified monthly M-Pesa payments; USD card and wallet subscriptions continue to renew through Paystack-managed plans. Set `REGIONAL_PRICING_PROXY_SECRET` to the same strong value on the frontend and backend so the Vercel-detected country can be forwarded to Railway without trusting a browser-provided country value. Existing subscriptions remain pinned to their stored billing region, amount, currency, plan identifier and quota.
 
 ## Railway
 

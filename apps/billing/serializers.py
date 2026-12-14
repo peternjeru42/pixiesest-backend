@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from .models import BillingPlan, PaymentTransaction, Subscription
+from .payment_methods import payment_methods_for_region
 
 
 class BillingPlanSerializer(serializers.ModelSerializer):
@@ -8,6 +9,7 @@ class BillingPlanSerializer(serializers.ModelSerializer):
     identifier = serializers.CharField(source="slug", read_only=True)
     price = serializers.SerializerMethodField()
     storage_gb = serializers.SerializerMethodField()
+    payment_methods = serializers.SerializerMethodField()
 
     class Meta:
         model = BillingPlan
@@ -22,6 +24,7 @@ class BillingPlanSerializer(serializers.ModelSerializer):
             "interval",
             "storage_limit_bytes",
             "storage_gb",
+            "payment_methods",
             "features",
             "display_order",
         ]
@@ -31,6 +34,9 @@ class BillingPlanSerializer(serializers.ModelSerializer):
 
     def get_storage_gb(self, obj):
         return obj.storage_limit_bytes // 1024**3
+
+    def get_payment_methods(self, obj):
+        return payment_methods_for_region(obj.billing_region) if obj.amount_minor else ()
 
 
 class SubscriptionSerializer(serializers.ModelSerializer):
@@ -68,6 +74,7 @@ class PaymentTransactionSerializer(serializers.ModelSerializer):
         fields = [
             "id", "reference", "plan_name", "expected_amount_minor", "currency",
             "billing_region", "plan_identifier", "storage_limit_bytes", "status", "paid_at", "created_at",
+            "channel",
         ]
 
 

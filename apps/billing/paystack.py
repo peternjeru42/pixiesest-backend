@@ -67,15 +67,25 @@ class PaystackClient:
     def fetch_plan(self, plan_code):
         return self._request("GET", f"/plan/{plan_code}")
 
-    def initialize_transaction(self, *, email, amount, currency, plan_code, reference, callback_url, metadata):
-        channels = ["mobile_money"] if currency == "KES" else ["card"]
+    def initialize_transaction(
+        self,
+        *,
+        email,
+        amount,
+        currency,
+        plan_code,
+        reference,
+        callback_url,
+        metadata,
+        channels,
+    ):
         payload = {
             "email": email,
             "amount": str(amount),
             "currency": currency,
             "reference": reference,
             "callback_url": callback_url,
-            "channels": channels,
+            "channels": list(channels),
             "metadata": json.dumps(metadata),
         }
         if plan_code:

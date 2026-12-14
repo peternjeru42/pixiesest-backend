@@ -12,6 +12,7 @@ from apps.quotas.models import StorageQuota
 
 from .models import BillingCustomer, BillingPlan, PaymentTransaction, Subscription
 from .paystack import PaystackAPIError, PaystackClient, provider_mode
+from .payment_methods import payment_methods_for_region, paystack_channels_for_region, verified_channels_for_region
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,7 @@ def create_checkout(user, plan, country_code=""):
         "droptop_plan": plan.slug,
         "droptop_billing_region": plan.billing_region,
         "droptop_transaction_id": str(payment.id),
+        "droptop_payment_methods": [method["id"] for method in payment_methods_for_region(plan.billing_region)],
         "cancel_action": f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/billing?checkout=cancelled",
     }
     try:
@@ -112,6 +114,7 @@ def create_checkout(user, plan, country_code=""):
             reference=reference,
             callback_url=callback_url,
             metadata=metadata,
+            channels=paystack_channels_for_region(plan.billing_region),
         )
     except Exception:
         payment.status = PaymentTransaction.STATUS_FAILED
@@ -139,8 +142,10 @@ def fulfill_verified_payment(payment, data):
         raise ValueError("The payment amount does not match the selected plan.")
     if str(data.get("currency", "")).upper() != payment.currency.upper():
         raise ValueError("The payment currency does not match the selected plan.")
-    if payment.billing_region == "kenya" and data.get("channel") != "mobile_money":
-        raise ValueError("Kenyan plan eligibility requires a verified M-Pesa payment.")
+    if data.get("channel") not in verified_channels_for_region(payment.billing_region):
+        if payment.billing_region == "kenya":
+            raise ValueError("Kenyan plan eligibility requires a verified M-Pesa payment.")
+        raise ValueError("The verified payment channel is not allowed for this plan.")
     if data.get("reference") != payment.reference:
         raise ValueError("The payment reference does not match.")
 
